@@ -162,11 +162,11 @@ func withArtifactsHistoryLimit(limit int) runnerOption {
 	}
 }
 
-type cmdFuncType func(behaviorVars map[string]string, checkMode bool) *exec.Cmd
+type cmdFuncType func(behaviorVars map[string]string) *exec.Cmd
 
 // playbookCmdFunc mimics https://github.com/operator-framework/operator-sdk/blob/707240f006ecfc0bc86e5c21f6874d302992d598/internal/ansible/runner/runner.go#L75-L90
 func (p Parameters) playbookCmdFunc(ctx context.Context, playbookName string, path string) cmdFuncType {
-	return func(behaviorVars map[string]string, checkMode bool) *exec.Cmd {
+	return func(behaviorVars map[string]string) *exec.Cmd {
 		cmdArgs := []string{"run", path}
 		cmdOptions := []string{
 			"-p", playbookName,
@@ -190,7 +190,7 @@ func (p Parameters) playbookCmdFunc(ctx context.Context, playbookName string, pa
 
 // roleCmdFunc mimics https://github.com/operator-framework/operator-sdk/blob/707240f006ecfc0bc86e5c21f6874d302992d598/internal/ansible/runner/runner.go#L92-L118
 func (p Parameters) roleCmdFunc(ctx context.Context, roleName string, path string) cmdFuncType {
-	return func(behaviorVars map[string]string, checkMode bool) *exec.Cmd {
+	return func(behaviorVars map[string]string) *exec.Cmd {
 		cmdArgs := []string{"run", p.WorkingDirPath}
 		cmdOptions := []string{
 			"--role", roleName,
@@ -362,7 +362,9 @@ func (r *Runner) Run(ctx context.Context) (io.Reader, error) {
 		stdoutWriter, stderrWriter io.Writer
 	)
 
-	// manage env/cmdline directly based on checkMode to prevent ansible-runner stale env/cmdline pollution.
+	// ansible-runner reads env/cmdline on every run in this working directory, and
+	// its --cmdline flag only writes that file when it is missing. Owning the file
+	// here keeps a check mode run from leaving --check behind for the next real run.
 	cmdLinePath := filepath.Join(r.ansibleEnvDir(), "cmdline")
 	if r.checkMode {
 		if err := os.MkdirAll(r.ansibleEnvDir(), 0700); err != nil {
@@ -385,7 +387,7 @@ func (r *Runner) Run(ctx context.Context) (io.Reader, error) {
 		stderrWriter = os.Stderr
 	}
 
-	dc := r.cmdFunc(r.behaviorVars, r.checkMode)
+	dc := r.cmdFunc(r.behaviorVars)
 	dc.Args = append(dc.Args, "--rotate-artifacts", strconv.Itoa(r.artifactsHistoryLimit))
 
 	id := generateUUID().String()

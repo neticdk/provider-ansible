@@ -182,8 +182,8 @@ func TestInit(t *testing.T) {
 		t.Errorf("Unexpected Runner.workDir %v expected %v", runner.workDir, expectedRunner.workDir)
 	}
 
-	expectedCmd := expectedRunner.cmdFunc(nil, false)
-	cmd := runner.cmdFunc(nil, false)
+	expectedCmd := expectedRunner.cmdFunc(nil)
+	cmd := runner.cmdFunc(nil)
 	if cmd.String() != expectedCmd.String() {
 		t.Errorf("Unexpected Runner.cmdFunc output %q expected %q", expectedCmd.String(), cmd.String())
 	}
@@ -193,8 +193,9 @@ func TestRun(t *testing.T) {
 	dir := t.TempDir()
 
 	runner := &Runner{
-		Path: dir,
-		cmdFunc: func(_ map[string]string, _ bool) *exec.Cmd {
+		Path:    dir,
+		workDir: dir,
+		cmdFunc: func(_ map[string]string) *exec.Cmd {
 			// echo works well for testing cause it will just print all the args and flags it doesn't recognize and return success,
 			// therefore checking its output also checks the args passed to it are correct
 			return exec.CommandContext(context.Background(), "echo")
@@ -208,21 +209,24 @@ func TestRun(t *testing.T) {
 
 	generateUUID = func() uuid.UUID { return uuid.MustParse(expectedID) }
 
-	testCases := map[string]struct {
+	testCases := []struct {
+		name           string
 		checkMode      bool
 		expectedOutput string
 	}{
-		"WithoutCheckMode": {
-			expectedOutput: "",
-		},
-		"WithCheckMode": {
+		{
+			name:           "WithCheckMode",
 			checkMode:      true,
 			expectedOutput: strings.Join(expectedArgs, " ") + "\n",
 		},
+		{
+			name:           "WithoutCheckModeAfterCheckMode",
+			expectedOutput: "",
+		},
 	}
 
-	for name, tc := range testCases {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			runner.checkMode = tc.checkMode
 			outBuf, err := runner.Run(context.Background())
 			if err != nil {
