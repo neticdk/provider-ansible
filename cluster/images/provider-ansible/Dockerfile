@@ -1,7 +1,9 @@
 FROM python:3.13-alpine3.22 AS build-base
 RUN apk --no-cache add gcc musl-dev libffi-dev && pip install --upgrade "pip==26.0"
 RUN mkdir -p /wheels
-RUN python -m pip wheel ansible ansible-runner distlib --wheel-dir=/wheels
+# Pinned because the provider parses the runner's output as JSON, and a
+# warning on stdout breaks it: cryptography 51 warns from ansible-core 2.22.
+RUN python -m pip wheel ansible==14.1.0 ansible-core==2.21.1 ansible-runner==2.4.3 cryptography==49.0.0 distlib==0.4.3 --wheel-dir=/wheels
 
 FROM python:3.13-alpine3.22
 RUN apk --no-cache add ca-certificates bash openssh-client git dumb-init sshpass age && pip install --upgrade "pip==26.0"
